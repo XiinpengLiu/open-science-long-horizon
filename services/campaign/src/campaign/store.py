@@ -48,7 +48,8 @@ ACTION_TRANSITIONS: dict[str, frozenset[str]] = {
         {"submitted", "running", "completed", "failed", "unknown", "needs_human", "cancelled"}
     ),
     "running": frozenset({"running", "completed", "failed", "unknown", "needs_human", "cancelled"}),
-    "unknown": frozenset({"unknown", "running", "completed", "failed", "needs_human", "cancelled"}),
+    # submitted: reconcile found the job still queued after a lost reply (Slurm PENDING)
+    "unknown": frozenset({"unknown", "submitted", "running", "completed", "failed", "needs_human", "cancelled"}),
     "needs_human": frozenset({"needs_human", "cancelled", "failed", "completed"}),
     "completed": frozenset({"completed"}),
     "failed": frozenset({"failed"}),
@@ -61,7 +62,7 @@ ATTEMPT_TRANSITIONS: dict[str, frozenset[str]] = {
     "submitted": frozenset({"submitted", "running", "completed", "failed", "unknown", "cancelled"}),
     "running": frozenset({"running", "completed", "failed", "unknown", "cancelled"}),
     "completed": frozenset({"completed", "verified", "failed"}),
-    "unknown": frozenset({"unknown", "running", "completed", "failed", "cancelled"}),
+    "unknown": frozenset({"unknown", "submitted", "running", "completed", "failed", "cancelled"}),
     "verified": frozenset({"verified"}),
     "failed": frozenset({"failed"}),
     "cancelled": frozenset({"cancelled"}),

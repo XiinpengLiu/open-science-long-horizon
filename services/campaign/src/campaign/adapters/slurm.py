@@ -39,12 +39,13 @@ def reconcile(matches: list[JobInfo]) -> JobInfo:
 # PR4 extensions: budget reservation/settlement, squeue/sacct parsing,
 # SSH-injectable SlurmAdapter, and verified-only cancellation (Plan 5.3).
 # ---------------------------------------------------------------------------
+import json
 import shlex
 from pathlib import Path
 from typing import Any, Callable
 
 from campaign.contracts import RunReceipt
-from campaign.remote.submit import submit_attempt
+from campaign.remote.submit import SubmitResult, submit_attempt
 
 Runner = Callable[[list[str], int], tuple[int, str]]
 
@@ -209,21 +210,29 @@ class SlurmAdapter:
         walltime_seconds: int = 0,
         extra_sbatch_args: list[str] | None = None,
     ) -> RunReceipt:
-        """Run the guarded remote/submit.py wrapper and normalize to RunReceipt."""
-        res = submit_attempt(
+        """Run the guarded remote/submit.py wrapper and normalize to RunReceipt.
+
+        With ssh_host the wrapper itself runs on the login node (attempt_dir is a cluster path), so marker.json and
+        receipt.json survive the controller dying; without it, it runs here."""
+        if self.ssh_host:
+            res = self._submit_remote(attempt_dir, attempt_id=attempt_id, script=script, job_name=job_name,
+                                      script_hash=script_hash, gpus=gpus, walltime_seconds=walltime_seconds,
+                                      extra_sbatch_args=extra_sbatch_args)
+        else:
+            res = submit_attempt(
             attempt_dir,
             attempt_id=attempt_id,
             script=script,
             job_name=job_name,
             script_hash=script_hash,
-            runner=lambda argv, t: self.runner(self._wrap_argv(argv), t),
+            runner=self.runner,
             cluster=self.cluster,
             gpus=gpus,
             walltime_seconds=walltime_seconds,
             extra_sbatch_args=extra_sbatch_args,
             timeout=self.timeout,
-        )
-        receipt_status = "pending" if res.status == "submitted" else "unknown"
+            )
+        receipt_status = {"submitted": "pending", "failed": "failed"}.get(res.status, "unknown")
         return RunReceipt(
             action_id=action_id,
             backend=self.name,
@@ -234,6 +243,23 @@ class SlurmAdapter:
             message=res.message,
             raw=res.to_dict(),
         )
+
+    def _submit_remote(self, attempt_dir: str | Path, *, attempt_id: str, **kw: Any) -> SubmitResult:
+        import campaign.remote.submit as remote_submit
+        args = json.dumps({"attempt_dir": str(attempt_dir), "attempt_id": attempt_id, "cluster": self.cluster,
+                           "timeout": self.timeout, **kw})
+        rc, out = self.runner(self._wrap_argv(["python3", "-c", Path(remote_submit.__file__).read_text(), args]),
+                              self.timeout + 30)
+        try:
+            d = json.loads(out.strip().splitlines()[-1]) if rc == 0 else None
+        except (ValueError, IndexError):
+            d = None
+        if not isinstance(d, dict):  # the remote marker may exist; reconcile by job name, never resubmit
+            return SubmitResult(attempt_id=attempt_id, status="unknown", message=f"remote wrapper rc={rc}: {out[-500:]}",
+                                raw={"rc": rc})
+        return SubmitResult(**{k: d.get(k) for k in ("attempt_id", "status", "job_id", "cluster", "marker_path",
+                                                       "receipt_path")}, reentered=bool(d.get("reentered")),
+                            message=str(d.get("message", "")), raw=d.get("raw") or {})
 
     def query_status(
         self,

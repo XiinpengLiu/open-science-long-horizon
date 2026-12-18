@@ -314,7 +314,7 @@ def tick(
         _emit(out, as_json=as_json)
     except FeatureDisabledError as exc:
         _handle_error(exc, as_json=as_json, code=5)
-    except StoreError as exc:
+    except (StoreError, ValueError) as exc:
         _handle_error(exc, as_json=as_json, code=2)
 
 
@@ -408,12 +408,23 @@ def verify(
     as_json: bool = typer.Option(False, "--json", help="Emit structured JSON output"),
 ) -> None:
     """Check a completed attempt's outputs; only a clean check moves it to verified."""
-    from campaign.verify import verify_manifest
+    from campaign.verify import verify_attempt
 
     try:
         store = CampaignStore(_resolve_db(db))
         m = json.loads(manifest.read_text(encoding="utf-8"))
-        failures = verify_manifest(root, m)
+        snap = store.get_campaign_state(campaign_id)
+        att = next((a for a in snap.attempts if a["id"] == attempt), None)
+        exp = next((e for e in snap.experiments if att and e["id"] == att["experiment"]), None)
+        if exp is None:
+            raise KeyError(f"attempt {attempt} not in campaign {campaign_id}")
+        if (m.get("attempt_id"), m.get("spec_hash")) != (attempt, exp["spec_hash"]):
+            # a manifest for some other run says nothing about this attempt: refuse it, leave the state alone
+            _emit({"ok": False, "failures": ["manifest attempt_id/spec_hash do not match this attempt"]},
+                  as_json=as_json)
+            raise typer.Exit(code=6)
+        failures = verify_attempt(root, m, attempt_id=attempt, spec_hash=str(exp["spec_hash"]),
+                                  validator=snap.spec.metadata.get("validator"))
         if not failures:
             for f in m["files"]:
                 store.record_artifact(attempt, uri=f["path"], sha256=f["sha256"], role=f.get("role", "output"),

@@ -17,7 +17,11 @@ EXAMPLE_SPEC = Path(__file__).resolve().parents[1] / "examples" / "tessera.yaml"
 
 
 def test_pr4_remote_submit_and_slurm_adapter(tmp_path: Path) -> None:
+    import hashlib
     calls: list[list[str]] = []
+    run_sbatch = tmp_path / "run.sbatch"
+    run_sbatch.write_text("#!/bin/sh\n")
+    h1 = hashlib.sha256(run_sbatch.read_bytes()).hexdigest()
 
     def fake_runner(argv: list[str], timeout: int) -> tuple[int, str]:
         calls.append(argv)
@@ -36,9 +40,9 @@ def test_pr4_remote_submit_and_slurm_adapter(tmp_path: Path) -> None:
     r1 = remote_submit.submit_attempt(
         attempt_dir,
         attempt_id="att_1",
-        script="run.sbatch",
+        script=str(run_sbatch),
         job_name="tessera_att_1",
-        script_hash="h1",
+        script_hash=h1,
         runner=fake_runner,
         gpus=2,
         walltime_seconds=600,
@@ -50,9 +54,9 @@ def test_pr4_remote_submit_and_slurm_adapter(tmp_path: Path) -> None:
     r2 = remote_submit.submit_attempt(
         attempt_dir,
         attempt_id="att_1",
-        script="run.sbatch",
+        script=str(run_sbatch),
         job_name="tessera_att_1",
-        script_hash="h1",
+        script_hash=h1,
         runner=fake_runner,
     )
     assert r2.reentered is True and r2.job_id == "424242"

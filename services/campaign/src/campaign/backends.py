@@ -63,23 +63,26 @@ class OpenScienceBackend:
 
 
 class SlurmBackend:
-    # shortcut: marker.json/receipt.json are written on the controller, not on the cluster, so a reply lost after
-    # sbatch falls back to job-name reconciliation (stays unknown unless exactly one match). Upgrade by running
-    # remote/submit.py on the login node before trusting unattended GPU submission.
+    """With compute.ssh_host, remote/submit.py runs on the login node and attempts_root is a cluster path, so the
+    marker and receipt live on the cluster; without ssh_host it runs locally (controller on the login node)."""
     name = "slurm"
 
     def __init__(self, adapter: SlurmAdapter, attempts_root: str | Path):
         self.adapter, self.root = adapter, Path(attempts_root)
 
     def dispatch(self, action: dict[str, Any], snap: CampaignSnapshot) -> RunReceipt:
-        p, aid = _experiment_params(action, snap), str(action["attempt"])
-        if "script" not in p:  # nothing was sent
-            return RunReceipt(action_id=str(action["id"]), backend=self.name, status="failed",
-                              message="bad config: experiment params lack 'script'")
+        p, aid, act_id = _experiment_params(action, snap), str(action["attempt"]), str(action["id"])
+        problems = slurm_param_problems(p)
         gpus, wall = int(p.get("gpus", 0)), int(p.get("walltime_seconds", 0))
+        reserved = int(next((r for r in snap.reservations if r["action"] == act_id), {}).get("gpu_seconds", 0))
+        if gpus * wall > reserved:  # the sbatch limits are what the cluster will actually allow; never exceed the hold
+            problems.append(f"job asks {gpus}x{wall}s GPU but only {reserved} GPU-seconds were reserved")
+        if problems:  # nothing was sent
+            return RunReceipt(action_id=act_id, backend=self.name, status="failed",
+                              message="bad config: " + "; ".join(problems))
         return self.adapter.submit_local_wrapper(
-            self.root / aid, action_id=str(action["id"]), attempt_id=aid, script=str(p["script"]),
-            job_name=f"oslh-{aid}", script_hash=str(p.get("script_sha256", "")), gpus=gpus, walltime_seconds=wall)
+            self.root / aid, action_id=act_id, attempt_id=aid, script=str(p["script"]),
+            job_name=f"oslh-{aid}", script_hash=str(p["script_sha256"]), gpus=gpus, walltime_seconds=wall)
 
     def reconcile(self, action: dict[str, Any], snap: CampaignSnapshot) -> RunReceipt | None:
         p = _experiment_params(action, snap)
@@ -105,8 +108,34 @@ def build_backend(snap: CampaignSnapshot):
     raise ValueError(f"unknown compute.backend {kind!r}")
 
 
+def slurm_param_problems(p: dict[str, Any]) -> list[str]:
+    return [m for ok, m in ((p.get("script"), "params.script missing"),
+                            (p.get("script_sha256"), "params.script_sha256 missing (approved script hash)"),
+                            (int(p.get("walltime_seconds", 0)) > 0, "params.walltime_seconds must be > 0"))
+            if not ok]
+
+
+def backend_param_problems(kind: str, p: dict[str, Any]) -> list[str]:
+    if kind == "slurm":
+        return slurm_param_problems(p)
+    if kind == "openscience":
+        return [] if p.get("prompt_file") else ["params.prompt_file missing"]
+    return []
+
+
 def default_planner(snap: CampaignSnapshot):
-    """Fixed plan behind the deterministic policy gate; the control arm of the plan's comparison."""
+    """Fixed plan behind the deterministic policy gate; the control arm of the plan's comparison.
+
+    Real backends need spec.metadata.experiments (list of {method, params, description?}); each experiment's
+    params are checked for what its backend needs before anything is planned."""
     from campaign.planner import FixedPlanPlanner
     from campaign.policy import GovernedPlanner
-    return GovernedPlanner.for_spec(FixedPlanPlanner(), snap.spec)
+    kind, exps = _compute(snap).get("backend", "fake"), snap.spec.metadata.get("experiments")
+    if kind != "fake":
+        if not exps:
+            raise ValueError(f"compute.backend={kind} needs spec.metadata.experiments")
+        bad = [f"experiments[{i}]: {m}" for i, e in enumerate(exps)
+               for m in backend_param_problems(kind, e.get("params", {}))]
+        if bad:
+            raise ValueError("; ".join(bad))
+    return GovernedPlanner.for_spec(FixedPlanPlanner(experiments=exps), snap.spec)

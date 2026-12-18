@@ -207,3 +207,16 @@ Commands run:
 - New CLI: `verify --attempt --manifest --root` (completed -> verified|failed), `context`, `import-tsv`, `serve`.
 - Store: `set_next_wake`, `find_unbound_attempt`; `record_receipt_once` retries revision conflicts.
 - Worker: per-campaign error isolation, 30 s -> 10 min backoff via `next_wake`, keeps only the last cycle.
+
+## Phase A fixes (external review, Claude)
+
+- Real backends plan from `spec.metadata.experiments` (`examples/tessera-slurm.yaml`); `default_planner` refuses a
+  non-fake backend without them, or with params its backend cannot run (slurm: script, script_sha256,
+  walltime_seconds > 0; openscience: prompt_file).
+- One resource source: experiment `params.gpus x params.walltime_seconds` is the reservation, and sbatch gets
+  `--gres=gpu:N|none --time=M` (command line beats `#SBATCH`). SlurmBackend refuses a job above its reservation.
+- `remote/submit.py` checks the script sha256 before creating the marker. With `ssh_host` it runs on the login
+  node (`python3 -c <file> <json>`), so marker/receipt live on the cluster.
+- `verify` requires `manifest.attempt_id` and `manifest.spec_hash` to match (mismatch: exit 6, no state change),
+  then runs `spec.metadata.validator` (`tessera`: recompute from listed, hash-checked files).
+- `unknown -> submitted` allowed for actions and attempts (job found still queued after a lost reply).

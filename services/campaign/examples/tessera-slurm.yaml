@@ -1,0 +1,39 @@
+# Real-backend example: Slurm over ssh. attempts_root and script are paths on the cluster.
+# script_sha256 is the approved script's hash; remote/submit.py checks it on the login node before sbatch.
+# gpus x walltime_seconds is both the budget reservation and the sbatch --gres/--time limit.
+schema_version: 1
+project_id: tessera-heldout
+protocol: protocols/heldout-v1.json
+dataset_manifest: inputs/sections.sha256
+skills: []
+compute:
+  backend: slurm
+  cluster: mycluster
+  user: myuser
+  ssh_host: login.example.org
+  attempts_root: /scratch/myuser/oslh/attempts
+  max_concurrent: 1
+budget:
+  max_attempts: 4
+  max_gpu_seconds: 14400
+  max_model_calls: 0
+  max_rounds: 2
+approval: each_new_spec
+metadata:
+  primary_metric: mae
+  validator: tessera   # verify then needs manifest.validation.{pred,truth,split,reported}
+  experiments:
+    - name: reconstruction_baseline
+      method: linear_interpolation
+      params:
+        script: /home/myuser/tessera/scripts/baseline.sh
+        script_sha256: "<sha256 of baseline.sh>"
+        gpus: 1
+        walltime_seconds: 3600
+    - name: tessera_reconstruction
+      method: tessera
+      params:
+        script: /home/myuser/tessera/scripts/tessera.sh
+        script_sha256: "<sha256 of tessera.sh>"
+        gpus: 1
+        walltime_seconds: 7200

@@ -9,8 +9,11 @@ Guarantees:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -108,6 +111,15 @@ def submit_attempt(
     root = Path(attempt_dir)
     root.mkdir(parents=True, exist_ok=True)
     marker_path = root / "marker.json"
+    # The script that runs must be the one that was approved; checked before the marker so a mismatch sends nothing.
+    if script_hash and not marker_path.exists():
+        try:
+            actual = hashlib.sha256(Path(script).read_bytes()).hexdigest()
+        except OSError as exc:
+            return SubmitResult(attempt_id=attempt_id, status="failed", message=f"script unreadable: {exc}")
+        if actual != script_hash:
+            return SubmitResult(attempt_id=attempt_id, status="failed",
+                                message=f"script sha256 {actual} != approved {script_hash}", raw={"actual": actual})
     receipt_path = root / "receipt.json"
     ts = int(time.time()) if now is None else now
 
@@ -160,7 +172,10 @@ def submit_attempt(
         raise
 
     # 2. Submit via sbatch --parsable
-    argv = ["sbatch", "--parsable", f"--job-name={job_name}", *extra, script]
+    # Command-line flags override #SBATCH lines in the script, so the job cannot ask for more than was reserved.
+    limits = [f"--gres=gpu:{gpus}" if gpus > 0 else "--gres=none"] + (
+        [f"--time={max(1, -(-walltime_seconds // 60))}"] if walltime_seconds > 0 else [])
+    argv = ["sbatch", "--parsable", f"--job-name={job_name}", *limits, *extra, script]
     rc, stdout = runner(argv, timeout)
     if rc != 0:
         receipt_data = {
@@ -224,6 +239,19 @@ def submit_attempt(
         message="Submitted via sbatch --parsable and atomically persisted receipt.json",
         raw=receipt_data,
     )
+
+
+def _subprocess_runner(argv: list[str], timeout: int) -> tuple[int, str]:
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "timeout"
+    return p.returncode, p.stdout if p.returncode == 0 else p.stdout + p.stderr
+
+
+if __name__ == "__main__":  # run on the login node: `python3 -c <this file> '<json kwargs>'`, prints the SubmitResult
+    kw = json.loads(sys.argv[1])
+    print(json.dumps(submit_attempt(kw.pop("attempt_dir"), runner=_subprocess_runner, **kw).to_dict()))
 
 
 __all__ = [

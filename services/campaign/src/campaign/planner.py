@@ -98,8 +98,10 @@ class FixedPlanPlanner:
         *,
         default_claim_id: str = "claim_baseline",
         primary_metric: str = "mae",
+        experiments: Sequence[dict[str, Any]] | None = None,
     ) -> None:
         self._proposals = list(proposals) if proposals is not None else None
+        self._experiments = list(experiments) if experiments else None
         self.default_claim_id = default_claim_id
         self.primary_metric = primary_metric
 
@@ -114,6 +116,12 @@ class FixedPlanPlanner:
 
         if self._proposals is not None:
             for prop in self._proposals:
+                if prop.spec_hash not in known_hashes:
+                    return prop
+            return None
+
+        if self._experiments is not None:
+            for prop in (self._from_config(snapshot, e, now) for e in self._experiments):
                 if prop.spec_hash not in known_hashes:
                     return prop
             return None
@@ -145,6 +153,39 @@ class FixedPlanPlanner:
             evidence_refs=(f"protocol:{snapshot.spec.protocol}",),
             primary_metric=self.primary_metric,
             uses_blind_test=False,
+        )
+
+    def _from_config(self, snapshot: CampaignSnapshot, exp: dict[str, Any], now: int) -> Proposal:
+        """One spec.metadata.experiments entry -> Proposal. Resources come from the same params the backend
+        submits with (gpus x walltime_seconds), so the reservation and the sbatch limits cannot drift apart."""
+        params = dict(exp.get("params", {}))
+        base_hash = snapshot.spec.spec_hash()
+        spec = ExperimentSpec(
+            protocol_hash=sha256_canonical({"protocol": snapshot.spec.protocol}),
+            dataset_manifest_hash=sha256_canonical({"dataset": snapshot.spec.dataset_manifest}),
+            split_hash=sha256_canonical({"split": exp.get("split", "heldout_val")}),
+            method=str(exp["method"]),
+            method_version=str(exp.get("method_version", "0.1.0")),
+            params=params,
+            seed=int(exp.get("seed", 0)),
+            code_snapshot_hash=str(params.get("script_sha256") or base_hash),
+            env_lock_hash=base_hash,
+            output_contract={"metrics": "metrics.json"},
+            validator_version="0.1.0",
+            description=exp.get("description") or exp.get("name"),
+            created_at=now,
+        )
+        return Proposal(
+            claim_id=str(exp.get("claim_id", self.default_claim_id)),
+            gap=str(exp.get("gap", f"Run configured experiment {exp.get('name', exp['method'])}")),
+            candidate_spec=spec,
+            expected_information=str(exp.get("expected_information", "Verified metrics for this configuration")),
+            resources=ResourceRequest(gpus=int(params.get("gpus", 0)),
+                                      walltime_seconds=int(params.get("walltime_seconds", 0)),
+                                      model_calls=int(params.get("model_calls", 0))),
+            stop_conditions=StopConditions(max_rounds=snapshot.spec.budget.max_rounds),
+            evidence_refs=(f"protocol:{snapshot.spec.protocol}",),
+            primary_metric=self.primary_metric,
         )
 
     def decide_next(self, snapshot: CampaignSnapshot, now: int) -> PlannedStep | None:
