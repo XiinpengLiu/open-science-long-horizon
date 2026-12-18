@@ -1,0 +1,15 @@
+schema_version: 1
+project_id: example-tessera
+protocol: protocols/heldout-v1.json
+dataset_manifest: inputs/sections.sha256
+skills:
+  - example-analysis
+compute:
+  backend: fake
+  max_concurrent: 1
+budget:
+  max_attempts: 4
+  max_gpu_seconds: 14400
+  max_model_calls: 20
+  max_rounds: 2
+approval: each_new_spec

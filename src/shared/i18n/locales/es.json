@@ -10073,6 +10073,14 @@
     "{{count}} synced team styles cannot be used in Open-Science_many": "{{count}} estilos del equipo sincronizados no se pueden usar en Open-Science",
     "{{count}} synced team styles cannot be used in Open-Science_other": "{{count}} estilos del equipo sincronizados no se pueden usar en Open-Science",
     "Only independent CSL 1.0 styles with citation and bibliography sections are supported (dependent CSL styles are not supported): {{styles}}": "Solo se admiten estilos CSL 1.0 independientes con secciones de citas y bibliografía (no se admiten estilos CSL dependientes): {{styles}}",
-    "Personal reading status, rating, personal notes, and Open-Science PDF annotations are excluded. Original PDF files are uploaded unchanged, including any annotations embedded inside the file.": "El estado de lectura personal, la valoración, las notas personales y las anotaciones de PDF de Open-Science se excluyen. Los archivos PDF originales se suben sin cambios, incluidas las anotaciones incrustadas en el archivo."
+    "Personal reading status, rating, personal notes, and Open-Science PDF annotations are excluded. Original PDF files are uploaded unchanged, including any annotations embedded inside the file.": "El estado de lectura personal, la valoración, las notas personales y las anotaciones de PDF de Open-Science se excluyen. Los archivos PDF originales se suben sin cambios, incluidas las anotaciones incrustadas en el archivo.",
+    "Research campaign": "Campaña de investigación",
+    "Phase": "Fase",
+    "Blocked reason": "Motivo del bloqueo",
+    "Last reconciliation": "Última conciliación",
+    "Reserved compute (GPU seconds)": "Cómputo reservado (segundos de GPU)",
+    "Next action": "Siguiente acción",
+    "Pause campaign": "Pausar campaña",
+    "Resume campaign": "Reanudar campaña"
   }
 }

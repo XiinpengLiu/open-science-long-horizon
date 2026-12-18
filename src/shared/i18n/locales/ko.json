@@ -9673,6 +9673,14 @@
     "Magazine article": "잡지 기사",
     "{{count}} synced team styles cannot be used in Open-Science_other": "동기화된 팀 스타일 {{count}}개는 Open-Science에서 사용할 수 없습니다",
     "Only independent CSL 1.0 styles with citation and bibliography sections are supported (dependent CSL styles are not supported): {{styles}}": "인용 및 참고문헌 섹션이 모두 포함된 독립형 CSL 1.0 스타일만 지원합니다(종속형 CSL 스타일은 지원하지 않음): {{styles}}",
-    "Personal reading status, rating, personal notes, and Open-Science PDF annotations are excluded. Original PDF files are uploaded unchanged, including any annotations embedded inside the file.": "개인 읽기 상태, 평점, 개인 메모 및 Open-Science PDF 주석은 자동으로 제외됩니다. 원본 PDF 파일은 변경 없이 업로드되므로 파일 내부에 포함된 주석은 그대로 포함됩니다."
+    "Personal reading status, rating, personal notes, and Open-Science PDF annotations are excluded. Original PDF files are uploaded unchanged, including any annotations embedded inside the file.": "개인 읽기 상태, 평점, 개인 메모 및 Open-Science PDF 주석은 자동으로 제외됩니다. 원본 PDF 파일은 변경 없이 업로드되므로 파일 내부에 포함된 주석은 그대로 포함됩니다.",
+    "Research campaign": "연구 캠페인",
+    "Phase": "단계",
+    "Blocked reason": "차단 사유",
+    "Last reconciliation": "마지막 대조",
+    "Reserved compute (GPU seconds)": "예약된 연산(GPU 초)",
+    "Next action": "다음 작업",
+    "Pause campaign": "캠페인 일시중지",
+    "Resume campaign": "캠페인 재개"
   }
 }

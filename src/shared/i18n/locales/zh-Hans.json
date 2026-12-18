@@ -9675,6 +9675,14 @@
     "Magazine article": "杂志文章",
     "{{count}} synced team styles cannot be used in Open-Science_other": "{{count}} 个已同步的团队样式无法在 Open-Science 中使用",
     "Only independent CSL 1.0 styles with citation and bibliography sections are supported (dependent CSL styles are not supported): {{styles}}": "仅支持同时包含引文和参考文献部分的独立 CSL 1.0 样式（暂不支持依赖型 CSL 样式）：{{styles}}",
-    "Personal reading status, rating, personal notes, and Open-Science PDF annotations are excluded. Original PDF files are uploaded unchanged, including any annotations embedded inside the file.": "个人阅读状态、评分、个人笔记和 Open-Science PDF 批注会被自动排除。原始 PDF 文件会按原样上传，包含文件内部原本嵌入的任何批注。"
+    "Personal reading status, rating, personal notes, and Open-Science PDF annotations are excluded. Original PDF files are uploaded unchanged, including any annotations embedded inside the file.": "个人阅读状态、评分、个人笔记和 Open-Science PDF 批注会被自动排除。原始 PDF 文件会按原样上传，包含文件内部原本嵌入的任何批注。",
+    "Research campaign": "科研长程任务",
+    "Phase": "阶段",
+    "Blocked reason": "阻塞原因",
+    "Last reconciliation": "上次对账",
+    "Reserved compute (GPU seconds)": "算力预留(GPU 秒)",
+    "Next action": "下一动作",
+    "Pause campaign": "暂停任务",
+    "Resume campaign": "恢复任务"
   }
 }
