@@ -16,3 +16,21 @@ def build_context(db: sqlite3.Connection, campaign_id: str) -> str:
         for e in db.execute("SELECT artifact,relation FROM evidence WHERE claim_id=?", (r[0],)):
             out.append(f"    - {e[1]}: {e[0]}")
     return "\n".join(out) + "\n"
+
+
+def results_summary(snap) -> list[dict]:
+    """One row per attempt: experiment name/method, the params that vary, state, verified metrics."""
+    import json
+    exps = {e["id"]: json.loads(e["spec_json"]) for e in snap.experiments}
+    metrics = {}
+    for a in snap.artifacts:
+        m = json.loads(a.get("validation_json") or "{}").get("metrics")
+        if m is not None:
+            metrics[a["attempt"]] = m
+    rows = []
+    for att in snap.attempts:
+        spec = exps.get(att["experiment"], {})
+        p = spec.get("params", {})
+        rows.append({"attempt": att["id"], "experiment": spec.get("description"), "method": spec.get("method"),
+                     "env": p.get("env", {}), "state": att["state"], "metrics": metrics.get(att["id"])})
+    return rows

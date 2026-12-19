@@ -232,3 +232,16 @@ Commands run:
 - `campaign fetch c --attempt a --dest dir` copies outputs (rsync over ssh) for `campaign verify --root dir`.
 - `examples/artificial_task.sh` + `examples/artificial-ssh.yaml`: artificial end-to-end task that writes a manifest
   bound to its attempt. `tests/smoke/test_ssh_backend.py` runs it with real local processes.
+
+## Assisted planner (Claude)
+
+- `spec.metadata.planner: {type: deepagents, model: <name>}`; endpoint from `ANTHROPIC_BASE_URL` /
+  `ANTHROPIC_API_KEY`. `AgentProposer` (planner_deepagents.py) sees only `list_experiments`, `read_results`,
+  `list_claims`, `read_evidence`, and answers `{"experiment", "env", "gap", "expected_information"}` or `{"stop"}`.
+- It may only pick a configured experiment and set env keys listed in its `tunable`; script, hash and walltime
+  come from the spec. The choice is a normal Proposal: policy gate, then human approval (`approval: each_new_spec`).
+  The rationale is the experiment description the approver sees. No model call while any attempt is unverified.
+- `verify` keeps `metrics.json` (hash-checked) in the artifact's validation; `memory.results_summary` reads it.
+- `tick` output adds `planner_error` / `planner_stop`.
+- Real run on chenlab (agy-tui/gemini-helium, toy objective (x-3.7)^2): x=0 -> 2 -> 3.7 (mae 0), then stop.
+  Reproduce with `examples/run_assisted_e2e.py`.

@@ -210,4 +210,12 @@ def default_planner(snap: CampaignSnapshot):
                for m in backend_param_problems(kind, e.get("params", {}))]
         if bad:
             raise ValueError("; ".join(bad))
+    pl = snap.spec.metadata.get("planner") or {}
+    if pl.get("type") == "deepagents":  # assisted: the agent picks, policy gates, a human approves
+        from campaign.planner_deepagents import AgentProposer, chat_model
+        if not exps:
+            raise ValueError("planner deepagents needs spec.metadata.experiments")
+        proposer = AgentProposer(chat_model(str(pl["model"])), exps,
+                                 str(snap.spec.metadata.get("primary_metric", "mae")))
+        return GovernedPlanner.for_spec(proposer, snap.spec)
     return GovernedPlanner.for_spec(FixedPlanPlanner(experiments=exps), snap.spec)

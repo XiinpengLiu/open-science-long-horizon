@@ -311,6 +311,10 @@ def tick(
         out = {"ok": True, "once": once, "shadow": effective_shadow, "tick": res.to_dict()}
         if planner.last_rejection is not None:
             out["policy_rejection"] = planner.last_rejection.to_dict()
+        if getattr(planner.proposer, "last_error", None):
+            out["planner_error"] = planner.proposer.last_error
+        if (getattr(planner.proposer, "last_reply", None) or {}).get("stop"):
+            out["planner_stop"] = planner.proposer.last_reply["stop"]
         _emit(out, as_json=as_json)
     except FeatureDisabledError as exc:
         _handle_error(exc, as_json=as_json, code=5)
@@ -427,8 +431,11 @@ def verify(
                                   validator=snap.spec.metadata.get("validator"))
         if not failures:
             for f in m["files"]:
+                val = {"ok": True, "manifest_sha256": sha256_canonical(m)}
+                if Path(f["path"]).name == "metrics.json":  # bytes already hash-checked above
+                    val["metrics"] = json.loads((root / f["path"]).read_text(encoding="utf-8"))
                 store.record_artifact(attempt, uri=f["path"], sha256=f["sha256"], role=f.get("role", "output"),
-                                      validation={"ok": True, "manifest_sha256": sha256_canonical(m)})
+                                      validation=val)
         camp = store.get_campaign(campaign_id)
         res = store.transition(
             int(camp["revision"]),
