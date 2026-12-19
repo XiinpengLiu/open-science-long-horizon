@@ -1,13 +1,11 @@
 """Scheduler-less remote execution (plain ssh host, e.g. a lab workstation). Runs where the work runs:
-`python3 -c <this file> '<json>'` over ssh, or locally without a host. Standard library only, Python >= 3.8.
+`python3 -c <this file> '<json>'` over ssh, or locally without a host. Standard library only, Python >= 3.6 (chenlab has 3.6.9): no __future__ annotations, no X | None.
 
 start:  O_EXCL marker -> script sha256 check -> detached supervisor -> receipt.json. Re-entry never starts twice.
 status: reads files only: exit_code -> completed/failed; fresh heartbeat -> running; else needs_human
         (supervisor gone without an exit code, e.g. reboot). Never restarts anything.
 cancel: kills the supervisor's process group.
 """
-from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -17,6 +15,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Optional
 
 HEARTBEAT_SECONDS = 10
 STALE_SECONDS = 120
@@ -59,7 +58,7 @@ def _put_json(path: Path, payload: dict) -> None:
 
 
 def start(attempt_dir: str, *, attempt_id: str, script: str, script_hash: str, walltime_seconds: int,
-          env: dict | None = None, workdir: str | None = None) -> dict:
+          env: Optional[dict] = None, workdir: Optional[str] = None) -> dict:
     d, script = Path(attempt_dir).expanduser(), os.path.expanduser(script)  # args arrive quoted: no shell ~ expansion
     d.mkdir(parents=True, exist_ok=True)
     marker, receipt = d / "marker.json", d / "receipt.json"
@@ -89,7 +88,7 @@ def start(attempt_dir: str, *, attempt_id: str, script: str, script_hash: str, w
     return rec
 
 
-def status(attempt_dir: str, now: int | None = None) -> dict:
+def status(attempt_dir: str, now: Optional[int] = None) -> dict:
     d, now = Path(attempt_dir).expanduser(), int(time.time()) if now is None else now
     if not (d / "marker.json").exists():
         return {"status": "unknown", "message": "no marker: never started here"}
