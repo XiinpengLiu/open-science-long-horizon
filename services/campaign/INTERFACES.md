@@ -220,3 +220,15 @@ Commands run:
 - `verify` requires `manifest.attempt_id` and `manifest.spec_hash` to match (mismatch: exit 6, no state change),
   then runs `spec.metadata.validator` (`tessera`: recompute from listed, hash-checked files).
 - `unknown -> submitted` allowed for actions and attempts (job found still queued after a lost reply).
+
+## ssh backend: scheduler-less host (Claude)
+
+- `compute.backend: ssh` + optional `ssh_host` + `attempts_root` (host path). `remote/run.py` runs on the host via
+  `python3 -c`: O_EXCL marker, script sha256 check, detached supervisor (own session) that heartbeats every 10 s,
+  enforces `walltime_seconds`, writes `exit_code`. Status reads files only; no heartbeat for 120 s and no exit code
+  -> `needs_human`. Cancel kills the task process group.
+- Task env: experiment `params.env`, plus `OSLH_OUT`, `OSLH_ATTEMPT_ID`, `OSLH_SPEC_HASH`, `CUDA_VISIBLE_DEVICES`
+  (empty unless `gpus` > 0 and `params.cuda_visible_devices`).
+- `campaign fetch c --attempt a --dest dir` copies outputs (rsync over ssh) for `campaign verify --root dir`.
+- `examples/artificial_task.sh` + `examples/artificial-ssh.yaml`: artificial end-to-end task that writes a manifest
+  bound to its attempt. `tests/smoke/test_ssh_backend.py` runs it with real local processes.

@@ -1,0 +1,28 @@
+# Artificial end-to-end campaign on a scheduler-less host over ssh (e.g. chenlab).
+# script and attempts_root are paths ON THE HOST; copy examples/artificial_task.sh there first and put its
+# sha256 below. Without ssh_host it runs on this machine instead.
+schema_version: 1
+project_id: artificial-e2e
+protocol: protocols/heldout-v1.json
+dataset_manifest: inputs/sections.sha256
+skills: []
+compute:
+  backend: ssh
+  ssh_host: chenlab
+  attempts_root: ~/oslh/attempts
+  max_concurrent: 1
+budget:
+  max_attempts: 4
+  max_gpu_seconds: 0
+  max_model_calls: 0
+  max_rounds: 2
+approval: each_new_spec
+metadata:
+  experiments:
+    - name: artificial
+      method: artificial
+      params:
+        script: ~/oslh/artificial_task.sh
+        script_sha256: "<sha256 of artificial_task.sh>"
+        walltime_seconds: 300
+        env: {TASK_SLEEP: "60"}

@@ -447,6 +447,22 @@ def verify(
 
 
 @app.command()
+def fetch(
+    campaign_id: str = typer.Argument(..., help="Campaign ID"),
+    attempt: str = typer.Option(..., "--attempt", help="Attempt whose outputs to copy"),
+    dest: Path = typer.Option(..., "--dest", help="Local directory; pass it to verify --root"),
+    db: Path | None = typer.Option(None, "--db", help="Path to SQLite database"),
+) -> None:
+    """Copy an attempt's outputs from its compute host (ssh backend) to a local directory."""
+    store = CampaignStore(_resolve_db(db))
+    backend = build_backend(store.get_campaign_state(campaign_id))
+    if not hasattr(backend, "fetch"):
+        _handle_error(ValueError(f"backend {backend.name} has no fetch"), as_json=False, code=2)
+    backend.fetch(attempt, dest)
+    typer.echo(str(dest))
+
+
+@app.command()
 def context(
     campaign_id: str = typer.Argument(..., help="Campaign ID"),
     db: Path | None = typer.Option(None, "--db", help="Path to SQLite database"),

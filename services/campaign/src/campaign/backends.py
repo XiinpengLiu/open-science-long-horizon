@@ -94,6 +94,76 @@ class SlurmBackend:
                                          reserved_gpu_seconds=int(res.get("gpu_seconds", 0)))
 
 
+class ShellBackend:
+    """Scheduler-less host (compute.backend: ssh). remote/run.py runs on the host (or here without ssh_host):
+    marker, receipt, heartbeat and exit code live in attempts_root/<attempt> there. Walltime is enforced by the
+    supervisor, so gpus x walltime_seconds bounds the reservation as with Slurm."""
+    name = "ssh"
+
+    def __init__(self, attempts_root: str, ssh_host: str | None = None, runner=_subprocess_runner_for_slurm,
+                 timeout: int = 60):
+        self.root, self.ssh_host, self.runner, self.timeout = attempts_root.rstrip("/"), ssh_host, runner, timeout
+
+    def _call(self, **kw: Any) -> dict[str, Any]:
+        import shlex
+        import sys
+        import campaign.remote.run as remote_run
+        argv = ["python3" if self.ssh_host else sys.executable, "-c", Path(remote_run.__file__).read_text(),
+                json.dumps(kw)]
+        if self.ssh_host:
+            argv = ["ssh", "-o", "BatchMode=yes", self.ssh_host, shlex.join(argv)]
+        rc, out = self.runner(argv, self.timeout)
+        try:
+            d = json.loads(out.strip().splitlines()[-1]) if rc == 0 else None
+        except (ValueError, IndexError):
+            d = None
+        return d if isinstance(d, dict) else {"status": "unknown", "message": f"rc={rc}: {out[-500:]}"}
+
+    def attempt_dir(self, attempt_id: str) -> str:
+        return f"{self.root}/{attempt_id}"
+
+    def dispatch(self, action: dict[str, Any], snap: CampaignSnapshot) -> RunReceipt:
+        p, aid, act_id = _experiment_params(action, snap), str(action["attempt"]), str(action["id"])
+        problems = slurm_param_problems(p)
+        gpus, wall = int(p.get("gpus", 0)), int(p.get("walltime_seconds", 0))
+        reserved = int(next((r for r in snap.reservations if r["action"] == act_id), {}).get("gpu_seconds", 0))
+        if gpus * wall > reserved:
+            problems.append(f"job asks {gpus}x{wall}s GPU but only {reserved} GPU-seconds were reserved")
+        if problems:
+            return RunReceipt(action_id=act_id, backend=self.name, status="failed",
+                              message="bad config: " + "; ".join(problems))
+        att = next(a for a in snap.attempts if a["id"] == aid)
+        exp = next(e for e in snap.experiments if e["id"] == att["experiment"])
+        env = {**{str(k): str(v) for k, v in p.get("env", {}).items()}, "OSLH_SPEC_HASH": str(exp["spec_hash"]),
+               "CUDA_VISIBLE_DEVICES": str(p.get("cuda_visible_devices", "")) if gpus else ""}
+        d = self._call(op="start", attempt_dir=self.attempt_dir(aid), attempt_id=aid, script=str(p["script"]),
+                       script_hash=str(p["script_sha256"]), walltime_seconds=wall, env=env,
+                       workdir=p.get("workdir"))
+        st = {"submitted": "pending"}.get(d.get("status"), d.get("status", "unknown"))
+        return RunReceipt(action_id=act_id, backend=self.name, status=st, remote_id=self.attempt_dir(aid),  # type: ignore[arg-type]
+                          job_id=str(d["pid"]) if d.get("pid") else None, message=d.get("message"), raw=d)
+
+    def reconcile(self, action: dict[str, Any], snap: CampaignSnapshot) -> RunReceipt | None:
+        aid = str(action.get("attempt"))
+        d = self._call(op="status", attempt_dir=self.attempt_dir(aid))
+        st = {"submitted": "pending"}.get(d.get("status"), d.get("status", "unknown"))
+        return RunReceipt(action_id=str(action["id"]), backend=self.name, status=st,  # type: ignore[arg-type]
+                          remote_id=self.attempt_dir(aid), exit_code=d.get("exit_code"), message=d.get("message"),
+                          raw=d)
+
+    def fetch(self, attempt_id: str, dest: Path) -> None:
+        """Copy the attempt's outputs here so `campaign verify --root` checks local bytes."""
+        import shutil
+        import subprocess
+        src = self.attempt_dir(attempt_id)
+        if self.ssh_host:
+            dest.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["rsync", "-a", "-e", "ssh -o BatchMode=yes", f"{self.ssh_host}:{src}/", f"{dest}/"],
+                           check=True, timeout=600)
+        else:
+            shutil.copytree(src, dest, dirs_exist_ok=True)
+
+
 def build_backend(snap: CampaignSnapshot):
     c = _compute(snap)
     kind = c.get("backend", "fake")
@@ -105,6 +175,8 @@ def build_backend(snap: CampaignSnapshot):
         a = SlurmAdapter(cluster=c["cluster"], user=c["user"], ssh_host=c.get("ssh_host"),
                          runner=_subprocess_runner_for_slurm)
         return SlurmBackend(a, c["attempts_root"])
+    if kind == "ssh":
+        return ShellBackend(c["attempts_root"], c.get("ssh_host"))
     raise ValueError(f"unknown compute.backend {kind!r}")
 
 
@@ -116,7 +188,7 @@ def slurm_param_problems(p: dict[str, Any]) -> list[str]:
 
 
 def backend_param_problems(kind: str, p: dict[str, Any]) -> list[str]:
-    if kind == "slurm":
+    if kind in ("slurm", "ssh"):
         return slurm_param_problems(p)
     if kind == "openscience":
         return [] if p.get("prompt_file") else ["params.prompt_file missing"]
